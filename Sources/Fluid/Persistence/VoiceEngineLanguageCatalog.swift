@@ -360,6 +360,13 @@ enum VoiceEngineLanguageCatalog {
 
     nonisolated static let parakeetV3LanguageIDs = Set(ParakeetSpeechModelCatalog.v3.supportedLanguageCodes)
 
+    /// Languages a meeting may be recorded in. Parakeet's set runs on the default meeting backend;
+    /// the rest (e.g. Arabic) run on the dictation-model backend, which transcribes with the
+    /// selected speech model, so that model must also support the language.
+    nonisolated static let meetingLanguageIDs = Self.parakeetV3LanguageIDs
+        .union(CohereV2SpeechModelCatalog.supportedLanguageCodes)
+        .union(Self.qwenLanguageIDs)
+
     /// Qwen3-ASR's 30 recognition languages in this catalog's IDs (Qwen calls Filipino "fil"; Cantonese has no entry here).
     nonisolated static let qwenLanguageIDs: Set<String> = [
         "ar", "cs", "da", "de", "el", "en", "es", "fa", "fi", "fr",

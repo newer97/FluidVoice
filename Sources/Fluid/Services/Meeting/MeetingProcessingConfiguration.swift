@@ -85,18 +85,26 @@ nonisolated struct MeetingFinalProcessingConfiguration: Equatable {
     }
 }
 
+/// Models whose languages a meeting can use: Parakeet for the default backend plus the selected
+/// dictation model, which the dictation-model backend transcribes with.
+enum MeetingLanguageChoices {
+    static var models: [SettingsStore.SpeechModel] {
+        [.parakeetTDT, SettingsStore.shared.selectedSpeechModel]
+    }
+}
+
 /// Languages a finished meeting can be transcribed in again. Final meeting transcription uses
 /// Pro or its multilingual Parakeet fallback, so the choice is their language set, not the dictation model
 /// currently selected for live typing.
 enum MeetingRetranscriptionLanguage {
     static func canonicalCode(_ raw: String) -> String? {
         let code = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard VoiceEngineLanguageCatalog.parakeetV3LanguageIDs.contains(code) else { return nil }
+        guard VoiceEngineLanguageCatalog.meetingLanguageIDs.contains(code) else { return nil }
         return code
     }
 
     static var choices: [VoiceEngineLanguage] {
-        VoiceEngineLanguageCatalog.allLanguages(availableModels: [.parakeetTDT])
+        VoiceEngineLanguageCatalog.allLanguages(availableModels: MeetingLanguageChoices.models)
     }
 
     static func displayName(for languageCode: String) -> String {

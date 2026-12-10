@@ -15,7 +15,8 @@ final class MeetingLegacyCompatibilityBackend: MeetingTranscriptionBackend {
         id: .legacyCompatibility,
         version: "1",
         execution: .local,
-        supportedLanguageCodes: ["en"],
+        // Transcribes with the selected dictation model; the language pin rejects unsupported pairs.
+        supportedLanguageCodes: VoiceEngineLanguageCatalog.meetingLanguageIDs,
         supportedTrackKinds: Set(MeetingAudioTrackKind.allCases),
         // Legacy output is already-merged turn text. It carries no word-level final units, so it
         // must never be read as word precision.

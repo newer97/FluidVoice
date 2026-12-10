@@ -1401,8 +1401,12 @@ final class MeetingProcessingPipeline: MeetingProcessingControlling {
             let registryDefault = backendRegistry.defaultBackendID
             self.backendIDProvider = { _ in registryDefault }
         } else {
-            self.backendIDProvider = { _ in
-                SettingsStore.shared.meetingTranscriptionBackendID.forNewMeetingAttempt
+            self.backendIDProvider = { languageCode in
+                MeetingBackendID.resolvedForMeeting(
+                    selectedModel: SettingsStore.shared.selectedSpeechModel,
+                    languageCode: languageCode,
+                    preferred: SettingsStore.shared.meetingTranscriptionBackendID.forNewMeetingAttempt
+                )
             }
         }
     }
@@ -1423,7 +1427,7 @@ final class MeetingProcessingPipeline: MeetingProcessingControlling {
         sessionDirectory: URL,
         progress: @escaping @MainActor (MeetingProcessingStage) -> Void
     ) async throws -> MeetingProcessingResult {
-        guard VoiceEngineLanguageCatalog.parakeetV3LanguageIDs.contains(session.languageCode) else {
+        guard VoiceEngineLanguageCatalog.meetingLanguageIDs.contains(session.languageCode) else {
             throw MeetingProcessingError.unsupportedLanguage
         }
         guard session.audioTracks.contains(where: { !$0.chunks.isEmpty }) else {
@@ -1446,13 +1450,24 @@ final class MeetingProcessingPipeline: MeetingProcessingControlling {
         // The request is frozen first, so the host capability handed to the factory can be bound to
         // this exact value.
         let dictionaryEntries = self.dictionaryEntriesProvider()
-        let preferredModel = try await backendID == .parakeetNemotron ? self.preferredASRModelProvider() : nil
+        // Meetings follow a Cohere v2 dictation selection; otherwise keep the installed Pro/v3 policy.
+        let selectedDictationModel = SettingsStore.shared.selectedSpeechModel
+        let preferredModel: SettingsStore.SpeechModel?
+        if backendID != .parakeetNemotron {
+            preferredModel = nil
+        } else if MeetingProviderOptions.isCohereV2(selectedDictationModel) {
+            preferredModel = selectedDictationModel
+        } else {
+            preferredModel = try await self.preferredASRModelProvider()
+        }
         try Task.checkCancellation()
         let request = MeetingBackendRequest(
             attemptID: Self.resolvedAttemptID(session: session),
             session: session,
             sessionDirectory: sessionDirectory,
             configuration: MeetingFinalProcessingConfiguration(
+                // The dictation-model backend transcribes with the selected speech model; record it.
+                asrModel: backendID == .legacyCompatibility ? SettingsStore.shared.selectedSpeechModel.rawValue : nil,
                 preferredASRModel: preferredModel,
                 languageCode: session.languageCode,
                 customDictionaryRewritingEnabled: !dictionaryEntries.isEmpty,

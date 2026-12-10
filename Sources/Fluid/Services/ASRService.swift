@@ -4253,7 +4253,13 @@ final class ASRService: ObservableObject {
             },
             makeProvider: { configuration in
                 // The frozen request selects the model; preparation never rereads dictation settings.
-                try FluidAudioProvider(meetingConfiguration: configuration)
+                let options = try MeetingProviderOptions.resolve(configuration)
+                if MeetingProviderOptions.isCohereV2(options.model) {
+                    // Pin the meeting language; never follow later dictation language changes.
+                    let language = SettingsStore.CohereV2Language(rawValue: configuration.languageCode) ?? .auto
+                    return CohereV2Provider(model: options.model, languageProvider: { language })
+                }
+                return try FluidAudioProvider(meetingConfiguration: configuration)
             },
             prepareProvider: { provider, _, progress in
                 try await provider.prepare(progressHandler: progress)

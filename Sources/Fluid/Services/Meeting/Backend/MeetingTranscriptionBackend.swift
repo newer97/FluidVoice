@@ -33,6 +33,27 @@ nonisolated struct MeetingBackendID: RawRepresentable, Hashable, Codable, Custom
     var description: String {
         self.rawValue
     }
+
+    /// Meetings follow the dictation model. Parakeet and Cohere v2 selections use the Parakeet +
+    /// Nemotron backend (Cohere v2 supplies ASR and word timings for its languages, including
+    /// Arabic). Any other selected model (Whisper, Qwen, Apple…) runs the dictation-model backend,
+    /// which transcribes per speaker turn with that model.
+    @MainActor
+    static func resolvedForMeeting(
+        selectedModel: SettingsStore.SpeechModel,
+        languageCode: String,
+        preferred: MeetingBackendID
+    ) -> MeetingBackendID {
+        let parakeetFamily: Set<SettingsStore.SpeechModel> = [
+            .parakeetTDT, .parakeetTDTv2, .fluidParakeetPro, .fluidParakeetMini, .fluidParakeetPico,
+        ]
+        if parakeetFamily.contains(selectedModel) || MeetingProviderOptions.isCohereV2(selectedModel),
+           MeetingProviderOptions.allSupportedLanguageCodes.contains(languageCode)
+        {
+            return preferred
+        }
+        return .legacyCompatibility
+    }
 }
 
 nonisolated enum MeetingBackendExecutionLocality: String, Codable {

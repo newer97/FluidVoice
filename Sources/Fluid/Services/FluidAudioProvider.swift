@@ -125,12 +125,27 @@ nonisolated enum MeetingProviderOptionsError: Error, Equatable {
 }
 
 /// Immutable provider options for meeting post-processing. Pro is the default;
-/// v3 is the installed fallback. Other models are not supported for meetings.
+/// v3 is the installed fallback. Cohere v2 (and Nano) serve their own languages, including
+/// Arabic, with word timings from the model's timing head. Other models are not supported here.
 /// Unsupported model/language combinations and enhancement features are rejected.
 nonisolated struct MeetingProviderOptions: Equatable {
     private static let supportedModels: Set<SettingsStore.SpeechModel> = [
-        .parakeetTDT, .fluidParakeetPro,
+        .parakeetTDT, .fluidParakeetPro, .cohereV2, .cohereV2Nano,
     ]
+
+    static func isCohereV2(_ model: SettingsStore.SpeechModel) -> Bool {
+        model == .cohereV2 || model == .cohereV2Nano
+    }
+
+    /// Languages each supported meeting model can transcribe.
+    static func supportedLanguageCodes(for model: SettingsStore.SpeechModel) -> Set<String> {
+        if self.isCohereV2(model) { return Set(CohereV2SpeechModelCatalog.supportedLanguageCodes) }
+        return Set(ParakeetSpeechModelCatalog.descriptor(forModelID: model.rawValue)?.supportedLanguageCodes ?? [])
+    }
+
+    /// Every language the meeting backend can serve with some supported model.
+    static let allSupportedLanguageCodes: Set<String> = VoiceEngineLanguageCatalog.parakeetV3LanguageIDs
+        .union(CohereV2SpeechModelCatalog.supportedLanguageCodes)
 
     /// Choose once before freezing the processing request. An empty installation starts
     /// Pro's normal download; an existing v3 installation can transcribe offline.
@@ -145,8 +160,12 @@ nonisolated struct MeetingProviderOptions: Equatable {
         selected: SettingsStore.SpeechModel?
     ) -> SettingsStore.SpeechModel {
         if let selected, self.supportedModels.contains(selected),
-           ParakeetSpeechModelCatalog.descriptor(forModelID: selected.rawValue)?.supportedLanguageCodes.contains(languageCode) == true
+           self.supportedLanguageCodes(for: selected).contains(languageCode)
         { return selected }
+        // Languages Parakeet cannot transcribe (e.g. Arabic) fall to Cohere v2.
+        if !VoiceEngineLanguageCatalog.parakeetV3LanguageIDs.contains(languageCode),
+           CohereV2SpeechModelCatalog.supportedLanguageCodes.contains(languageCode)
+        { return .cohereV2 }
         return .fluidParakeetPro
     }
 
@@ -164,9 +183,7 @@ nonisolated struct MeetingProviderOptions: Equatable {
         else {
             throw MeetingProviderOptionsError.unsupportedASRModel(configuration.asrModel)
         }
-        guard VoiceEngineLanguageCatalog.parakeetV3LanguageIDs.contains(configuration.languageCode),
-              ParakeetSpeechModelCatalog.descriptor(forModelID: model.rawValue)?.supportedLanguageCodes.contains(configuration.languageCode) == true
-        else {
+        guard self.supportedLanguageCodes(for: model).contains(configuration.languageCode) else {
             throw MeetingProviderOptionsError.unsupportedLanguageCode(configuration.languageCode)
         }
         guard !configuration.vocabularyBoostingEnabled else {

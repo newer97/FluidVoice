@@ -73,7 +73,7 @@ struct MeetingRecordingSettings: View {
     }
 
     private var canSave: Bool {
-        guard VoiceEngineLanguageCatalog.parakeetV3LanguageIDs.contains(self.draft.languageCode) else { return false }
+        guard VoiceEngineLanguageCatalog.meetingLanguageIDs.contains(self.draft.languageCode) else { return false }
         guard self.microphones.contains(where: { $0.id == self.draft.selectedMicrophoneID }) else { return false }
         return self.draft.mode == .systemAudio
             || self.draft.usesAutomaticApplication
@@ -211,17 +211,17 @@ struct MeetingRecordingSettings: View {
             MeetingSettingsGroup(title: "Transcript language") {
                 MeetingAdaptiveSetupRow(
                     title: "Language",
-                    detail: "Final transcripts support 25 languages. Live captions are English-only."
+                    detail: "Parakeet languages, plus any language your selected voice model supports (e.g. Arabic with Cohere v2). Live captions are English-only."
                 ) {
                     Menu {
                         Picker("Meeting language", selection: self.$draft.languageCode) {
-                            ForEach(VoiceEngineLanguageCatalog.allLanguages(availableModels: [.parakeetTDT])) { language in
+                            ForEach(VoiceEngineLanguageCatalog.allLanguages(availableModels: MeetingLanguageChoices.models)) { language in
                                 Text(language.displayName).tag(language.id)
                             }
                         }
                         .pickerStyle(.inline)
                     } label: {
-                        Text(VoiceEngineLanguageCatalog.language(id: self.draft.languageCode, availableModels: [.parakeetTDT])?.displayName ?? "Choose language…")
+                        Text(VoiceEngineLanguageCatalog.language(id: self.draft.languageCode, availableModels: MeetingLanguageChoices.models)?.displayName ?? "Choose language…")
                     }
                     .fluidDropdownStyle(fillsWidth: true)
                     .accessibilityLabel("Meeting transcript language")

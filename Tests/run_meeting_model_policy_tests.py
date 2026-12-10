@@ -27,7 +27,12 @@ enum SettingsStore {
     enum SpeechModel: String, Sendable {
         case parakeetTDT = "parakeet-tdt", parakeetTDTv2 = "parakeet-tdt-v2"
         case fluidParakeetPro = "fluid-parakeet-pro", whisperTiny = "whisper-tiny"
+        case fluidParakeetMini = "fluid-parakeet-mini", fluidParakeetPico = "fluid-parakeet-pico"
+        case cohereV2 = "cohere-v2", cohereV2Nano = "cohere-v2-nano"
     }
+}
+enum CohereV2SpeechModelCatalog {
+    static let supportedLanguageCodes = ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"]
 }
 enum VoiceEngineLanguageCatalog { static let parakeetV3LanguageIDs: Set<String> = LANGUAGES }
 enum ParakeetSpeechModelCatalog {
@@ -110,9 +115,22 @@ enum MeetingProcessingCheckpoint { static let currentDiarizationFingerprint = "f
         let unknown = MeetingBackendID(rawValue: "unknown")
         check(unknown.forNewMeetingAttempt == unknown, "Unknown selections stay fail-closed")
         do {
-            _ = try MeetingProviderOptions.resolve(MeetingFinalProcessingConfiguration(languageCode: "zh"))
+            _ = try MeetingProviderOptions.resolve(MeetingFinalProcessingConfiguration(languageCode: "sw"))
             preconditionFailure("Unsupported language must fail")
         } catch MeetingProviderOptionsError.unsupportedLanguageCode { checks += 1 }
+        // Fork: languages Parakeet cannot serve fall to Cohere v2; a Cohere v2 selection is kept.
+        for language in ["ar", "zh", "ja"] {
+            let config = MeetingFinalProcessingConfiguration(preferredASRModel: .fluidParakeetPro, languageCode: language)
+            check(try MeetingProviderOptions.resolve(config).model == .cohereV2, "Non-Parakeet languages use Cohere v2")
+        }
+        for model: SettingsStore.SpeechModel in [.cohereV2, .cohereV2Nano] {
+            check(try MeetingProviderOptions.resolve(MeetingFinalProcessingConfiguration(preferredASRModel: model, languageCode: "ar")).model == model, "Cohere v2 selection is kept")
+            check(try MeetingProviderOptions.resolve(MeetingFinalProcessingConfiguration(preferredASRModel: model, languageCode: "en")).model == model, "Cohere v2 serves English too")
+            check(MeetingFinalProcessingConfiguration(preferredASRModel: model, languageCode: "bg").asrModel == pro, "Cohere-unsupported languages keep Pro")
+        }
+        check(MeetingBackendID.resolvedForMeeting(selectedModel: .cohereV2, languageCode: "ar", preferred: .parakeetNemotron) == .parakeetNemotron, "Cohere v2 meetings use the composite backend")
+        check(MeetingBackendID.resolvedForMeeting(selectedModel: .fluidParakeetPro, languageCode: "ar", preferred: .parakeetNemotron) == .parakeetNemotron, "Arabic with Parakeet falls to Cohere on the composite backend")
+        check(MeetingBackendID.resolvedForMeeting(selectedModel: .whisperTiny, languageCode: "en", preferred: .parakeetNemotron) == .legacyCompatibility, "Other models use the dictation-model backend")
         SpeechModelInstallationSnapshot.failure = true
         do {
             _ = try await MeetingProcessingPipeline.defaultPreferredASRModel()

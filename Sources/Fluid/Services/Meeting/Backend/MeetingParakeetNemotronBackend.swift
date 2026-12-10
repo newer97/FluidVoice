@@ -18,7 +18,7 @@ final class MeetingParakeetNemotronBackend: MeetingTranscriptionBackend {
         id: .parakeetNemotron,
         version: "12",
         execution: .local,
-        supportedLanguageCodes: VoiceEngineLanguageCatalog.parakeetV3LanguageIDs,
+        supportedLanguageCodes: MeetingProviderOptions.allSupportedLanguageCodes,
         supportedTrackKinds: Set(MeetingAudioTrackKind.allCases),
         supportedFinalPrecisions: [.word, .utterance],
         resultContract: .canonicalEvidence,
